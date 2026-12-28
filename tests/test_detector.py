@@ -58,11 +58,13 @@ async def test_parses_json_wrapped_in_prose():
     result = await _detect(
         'Sure, here is my analysis.\n'
         '{"misinformation_detected": true, "misinformation_type": "fabricated_quote",'
-        ' "claims": [], "explanation": "The quote was never said."}\n'
+        ' "claims": ["The minister never said this"],'
+        ' "explanation": "The quote was never said."}\n'
         'Let me know if you need more detail.'
     )
     assert result["misinformation_detected"] is True
     assert result["misinformation_type"] == "fabricated_quote"
+    assert result["claims"] == ["The minister never said this"]
 
 
 @pytest.mark.asyncio
