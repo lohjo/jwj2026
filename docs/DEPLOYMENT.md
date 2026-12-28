@@ -32,11 +32,15 @@ in this repository. There is nothing here to disable it, so treat every merge to
 
 ### What it costs to keep an instance warm
 
-The repository config does not set `--min-instances`, but the live `sentinel`
-service is running with min instances 1 at 2 vCPU and 2 GiB, which was set
-outside this repository. Idle min instances are billed even when no request
-arrives, at $0.0000025 per vCPU-second and per GiB-second
-([Cloud Run pricing](https://cloud.google.com/run/pricing)).
+The repository config does not set `--min-instances`, so nothing in this
+repository keeps an instance warm. Whatever the live `sentinel` service is set
+to was set outside this repository and cannot be read from here, so the table
+below is what each setting would cost, not a statement about the running
+service. Idle min instances are billed even when no request arrives, at
+$0.0000025 per vCPU-second and per GiB-second
+([Cloud Run pricing](https://cloud.google.com/run/pricing)). Check the current
+value with `gcloud run services describe sentinel --region=asia-southeast1
+--format='value(spec.template.metadata.annotations["autoscaling.knative.dev/minScale"])'`.
 
 | Configuration | Monthly idle cost, estimate, before free tier |
 | --- | --- |
