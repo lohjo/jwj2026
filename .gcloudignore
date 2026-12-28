@@ -28,7 +28,7 @@ research/raw/
 tests/
 
 # Docs (keep README.md)
-markdowns/
+docs/
 *.md
 !README.md
 
