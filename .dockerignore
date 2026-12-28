@@ -1,0 +1,57 @@
+# Keep the build context to what the container actually runs.
+# Mirrors .gcloudignore, so a local `docker build` matches Cloud Build.
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python bytecode and caches
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Version control and CI
+.git/
+.gitignore
+.gitattributes
+.github/
+
+# Agent and editor tooling
+.claude/
+.vscode/
+.idea/
+tmp/
+
+# Tests and docs
+tests/
+docs/
+*.md
+
+# Runtime output, recreated by the app
+uploads/
+downloads/
+frames/
+research/
+*.log
+
+# Config that only matters outside the image
+promptfooconfig.yaml
+setup-gcp.sh
+cloudbuild.yaml
+Dockerfile
+.dockerignore
+.gcloudignore
