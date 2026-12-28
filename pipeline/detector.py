@@ -89,7 +89,6 @@ Rules:
                                 return json.loads(clean[start_idx:i + 1])
                             except json.JSONDecodeError:
                                 start_idx = -1
-                # Parse what we can from the raw text
                 detected = bool(re.search(r'"misinformation_detected"\s*:\s*true', clean, re.I))
                 mtype_m = re.search(r'"misinformation_type"\s*:\s*"([^"]*)"', clean)
                 expl_m = re.search(r'"explanation"\s*:\s*"((?:[^"\\]|\\.)*)', clean)
@@ -124,7 +123,6 @@ async def run_full_detection(
         Dict with: detection_result, misinfo_result, manipulation_result,
                    insights_result.
     """
-    # Run GUARD + misinformation concurrently
     coros = [
         run_guard_detection(english_text, content_type=content_type, source_lang=source_lang),
         detect_misinformation(english_text, context_description=content_type),
@@ -154,7 +152,6 @@ async def run_full_detection(
         }
     )
 
-    # Image manipulation detection (if applicable)
     manipulation_result = None
     if image_path:
         try:
@@ -170,7 +167,6 @@ async def run_full_detection(
                 "explanation": "Unavailable.",
             }
 
-    # Run insights
     insights_result = await run_insights(
         english_text,
         detection_result,

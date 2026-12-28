@@ -40,7 +40,6 @@ def format_detection_message(
     Returns:
         HTML string for Telegram (parse_mode="HTML").
     """
-    # Determine verdict emoji and label
     if is_safe is False and is_harmful:
         verdict_emoji = "🚨"
         verdict_label = "Unsafe + Harmful"
@@ -54,7 +53,6 @@ def format_detection_message(
         verdict_emoji = "❓"
         verdict_label = "Unclear"
 
-    # Content type icon
     type_icons = {"text": "📝", "image": "🖼️", "audio": "🎤", "video": "🎬"}
     type_icon = type_icons.get(content_type, "📄")
 
@@ -66,18 +64,15 @@ def format_detection_message(
     explanation_safe = html.escape(explanation or "")
     verdict_label_safe = html.escape(verdict_label)
 
-    # Build HTML message
     lines = [
         f"{type_icon} <b>{html.escape(content_type.upper())} ANALYSIS</b>",
         f"{verdict_emoji} <b>Verdict</b>: {verdict_label_safe}",
     ]
 
-    # Misinformation type display
     if misinfo_type and misinfo_type not in ("none", "unknown"):
         type_display = misinfo_type.replace("_", " ").title()
         lines.append(f"⚠️ <b>Type</b>: {html.escape(type_display)}")
 
-    # Content preview section
     if content_type == "image":
         if caption_safe:
             lines.append(f"🔎 <b>Image Content</b>: {caption_safe[:150]}")
@@ -98,7 +93,6 @@ def format_detection_message(
         if ai_signals_safe:
             lines.append(f"⚠️ <b>Visual Signals</b>: {ai_signals_safe[:200]}")
 
-    # Explanation
     lines.append("")
     lines.append("<b>Analysis</b>")
     clean_explanation = explanation_safe.strip()
@@ -106,7 +100,6 @@ def format_detection_message(
         clean_explanation = clean_explanation[:497] + "..."
     lines.append(clean_explanation)
 
-    # Footer
     lines.append("──────────────────────")
     lines.append("🤖 <i>Powered by SEA-LION GUARD + Gemini</i>")
     lines.append("<i>This is an automated analysis. Use your own judgement.</i>")

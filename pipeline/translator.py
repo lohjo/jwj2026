@@ -54,7 +54,6 @@ def detect_language(text: str) -> str:
 
     try:
         raw = detect(text)
-        # Normalise Singlish to English
         if raw in ("en-sg", "sg"):
             return "en"
         mapped = _LANG_MAP.get(raw)

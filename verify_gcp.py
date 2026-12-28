@@ -20,7 +20,6 @@ import os
 CLOUD_RUN_SERVICE = os.getenv("K_SERVICE", "not-on-cloud-run")
 CLOUD_RUN_REVISION = os.getenv("K_REVISION", "unknown")
 
-# Vertex AI endpoint (Google Cloud service)
 _location = os.getenv("GOOGLE_CLOUD_LOCATION", "asia-southeast1")
 _project = os.getenv("GOOGLE_CLOUD_PROJECT", "<not-set>")
 VERTEX_ENDPOINT = (

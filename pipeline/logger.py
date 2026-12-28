@@ -81,7 +81,6 @@ def log_to_clickhouse(row_dict: dict) -> dict:
         if client is None:
             return {"status": "failed", "error": "ClickHouse client unavailable"}
 
-        # Map guard_verdict string to valid Enum value
         valid_verdicts = {"safe", "unsafe", "inconclusive", "error"}
         raw_verdict = (
             str(row_dict.get("guard_verdict", "error"))
@@ -91,7 +90,6 @@ def log_to_clickhouse(row_dict: dict) -> dict:
         )
         guard_verdict = raw_verdict if raw_verdict in valid_verdicts else "error"
 
-        # Map content_type to valid Enum value
         valid_types = {"text", "image", "audio", "video"}
         ct = str(row_dict.get("content_type", "text")).lower()
         content_type = ct if ct in valid_types else "text"

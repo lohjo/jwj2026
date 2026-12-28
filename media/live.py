@@ -30,7 +30,6 @@ logger = logging.getLogger(__name__)
 _CHUNK_SIZE = 3200
 _CHUNK_INTERVAL = 0.1
 
-# Cache ffmpeg availability check
 _ffmpeg_path: str | None = shutil.which("ffmpeg")
 
 # Container formats that require a seekable input — pipe:0 won't work for these.
@@ -113,7 +112,6 @@ async def live_voice_exchange(
             model=GEMINI_LIVE_MODEL,
             config=config,
         ) as session:
-            # Stream audio in chunks to enable real-time processing
             for i in range(0, len(pcm_input), _CHUNK_SIZE):
                 chunk = pcm_input[i : i + _CHUNK_SIZE]
                 await session.send_realtime_input(
@@ -283,11 +281,6 @@ def _to_pcm(audio_bytes: bytes, mime_type: str) -> bytes:
     except Exception as e:
         logger.error("[Live API] Input audio conversion failed: %s", e)
         return b""
-
-
-# ---------------------------------------------------------------------------
-# InterruptibleLiveSession — real-time streaming with interruption support
-# ---------------------------------------------------------------------------
 
 
 def _build_live_config(system_context: str = "") -> types.LiveConnectConfig:

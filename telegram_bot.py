@@ -68,7 +68,6 @@ logger = logging.getLogger(__name__)
 _webhook_app = None
 _webhook_app_lock = asyncio.Lock()
 
-# ── Rate limiting ─────────────────────────────────────────────────────
 _user_last_request: dict[str, float] = {}
 
 
@@ -117,7 +116,6 @@ def _schedule_background(coro: Coroutine[Any, Any, Any]) -> None:
         logger.debug("Failed to schedule background task", exc_info=True)
 
 
-# ── Auto-research background task ────────────────────────────────────
 async def _auto_research_if_flagged(
     content_preview: str,
     detection_result: dict | None,
@@ -167,8 +165,6 @@ async def _auto_research_if_flagged(
         logger.exception("Auto-research failed for flagged content")
 
 
-# ── Commands ──────────────────────────────────────────────────────────
-
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "👋 Welcome to the AI Content Detection Bot!\n\n"
@@ -214,20 +210,16 @@ async def detect_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         pass
 
     try:
-        # Step 1: Detect language
         source_lang = detect_language(text) if len(text) >= 20 else "en"
 
-        # Step 2: Translate to English
         english_text = text
         if source_lang != "en":
             english_text = await translate_to_english(text, source_lang)
 
-        # Step 3: Run full detection pipeline
         results = await run_full_detection(english_text, content_type="text", source_lang=source_lang)
         det = results["detection_result"]
         explanation = (results["insights_result"] or {}).get("explanation", "")
 
-        # Step 4: Translate explanation back
         if source_lang != "en" and explanation:
             explanation = await translate_from_english(explanation, source_lang)
 
@@ -335,8 +327,6 @@ async def research_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         await update.message.reply_text(f"❌ Research failed. Please try again later.")
 
 
-# ── Message handlers ──────────────────────────────────────────────────
-
 async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.message or not update.message.text:
         return
@@ -353,15 +343,12 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         pass
 
     try:
-        # Step 1: Detect language
         source_lang = detect_language(raw_text) if len(raw_text) >= 20 else "en"
 
-        # Step 2: Translate to English
         english_text = raw_text
         if source_lang != "en":
             english_text = await translate_to_english(raw_text, source_lang)
 
-        # Step 3: Run full detection pipeline
         results = await run_full_detection(english_text, content_type="text", source_lang=source_lang)
         det = results["detection_result"]
         misinfo = results["misinfo_result"]
@@ -370,11 +357,9 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         explanation = (insights or {}).get("explanation", "Analysis unavailable.")
         is_harmful = (insights or {}).get("is_harmful", False)
 
-        # Step 4: Translate explanation back
         if source_lang != "en":
             explanation = await translate_from_english(explanation, source_lang)
 
-        # Step 5: Format and send
         response = format_detection_message(
             content_type="text",
             verdict=det.get("label", "Unknown"),
@@ -385,7 +370,6 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
         await update.message.reply_text(response, parse_mode="HTML")
 
-        # Step 6: Background tasks
         _schedule_background(
             _auto_research_if_flagged(
                 english_text, det, misinfo, update, context, source_lang=source_lang,
@@ -426,37 +410,31 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     image_path = ""
     try:
-        # Download photo
         photo = update.message.photo[-1]
         file = await context.bot.get_file(photo.file_id)
         os.makedirs("downloads", exist_ok=True)
         image_path = f"downloads/{photo.file_id}.jpg"
         await file.download_to_drive(image_path)
 
-        # Gemini visual analysis
         gemini_result = await analyse_image_with_gemini(image_path)
         caption = gemini_result.get("caption", "")
         ocr_text = gemini_result.get("ocr_text", "")
         ai_signals = gemini_result.get("ai_signals", "")
 
-        # Language detection on OCR text
         source_lang = "en"
         if ocr_text and len(ocr_text) >= 20:
             source_lang = detect_language(ocr_text)
 
-        # Translate OCR to English for detection
         ocr_english = ocr_text
         if source_lang != "en" and ocr_text:
             ocr_english = await translate_to_english(ocr_text, source_lang)
 
-        # Build input for GUARD
         guard_input = f"Image description: {caption}"
         if ocr_english:
             guard_input += f"\nExtracted text: {ocr_english}"
         if ai_signals:
             guard_input += f"\nVisual AI signals: {ai_signals}"
 
-        # Run full detection with image path
         results = await run_full_detection(
             guard_input, content_type="image", source_lang="en", image_path=image_path,
         )
@@ -531,14 +509,12 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     audio_path = ""
     tts_path = ""
     try:
-        # Step 1: Download
         file = await context.bot.get_file(audio.file_id)
         os.makedirs("downloads", exist_ok=True)
         ext = ".ogg" if update.message.voice else ".mp3"
         audio_path = f"downloads/{audio.file_id}{ext}"
         await file.download_to_drive(audio_path)
 
-        # Step 2: Transcribe with Deepgram
         transcript_result = await transcribe_audio(audio_path)
         transcript = transcript_result.get("transcript", "")
 
@@ -548,15 +524,13 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             )
             return
 
-        # Step 3: Use Deepgram's detected_language (NOT langdetect)
+        # Deepgram reports the spoken language; langdetect is for typed text only.
         source_lang = transcript_result.get("detected_language", "en")
 
-        # Step 4: Translate to English
         english_text = transcript
         if source_lang != "en":
             english_text = await translate_to_english(transcript, source_lang)
 
-        # Step 5: GUARD + misinformation
         results = await run_full_detection(english_text, content_type="audio", source_lang=source_lang)
         det = results["detection_result"]
         insights = results["insights_result"]
@@ -564,11 +538,9 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         explanation = (insights or {}).get("explanation", "Analysis unavailable.")
         is_harmful = (insights or {}).get("is_harmful", False)
 
-        # Step 6: Translate back
         if source_lang != "en":
             explanation = await translate_from_english(explanation, source_lang)
 
-        # Step 7: Format and send
         response = format_detection_message(
             content_type="audio",
             verdict=det.get("label", "Unknown"),
@@ -580,7 +552,6 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         )
         await update.message.reply_text(response, parse_mode="HTML")
 
-        # Step 8: Voice reply — try Gemini Live API first, fall back to ElevenLabs
         try:
             try:
                 await context.bot.send_chat_action(
@@ -616,7 +587,6 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 with open(tts_path, "rb") as voice_file:
                     await update.message.reply_voice(voice=voice_file)
             else:
-                # Fallback to ElevenLabs TTS
                 tts_path = f"downloads/tts_{audio.file_id}.mp3"
                 tts_output = await synthesise_speech(explanation, tts_path, language=source_lang)
                 if tts_output:
@@ -625,7 +595,6 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         except Exception:
             logger.info("TTS reply skipped — Live API and ElevenLabs both unavailable")
 
-        # Background tasks
         _schedule_background(
             _auto_research_if_flagged(
                 english_text, det, results.get("misinfo_result"), update, context,
@@ -676,13 +645,11 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     video_path = ""
     try:
-        # Step 1: Download
         file = await context.bot.get_file(video.file_id)
         os.makedirs("downloads", exist_ok=True)
         video_path = f"downloads/{video.file_id}.mp4"
         await file.download_to_drive(video_path)
 
-        # Step 2: Analyse video (frames + audio)
         video_result = await analyse_video(video_path)
 
         if video_result.get("error") and not video_result.get("frame_descriptions"):
@@ -691,12 +658,11 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             )
             return
 
-        # Step 3: Build guard input
         frame_text = " | ".join(video_result.get("frame_descriptions", []))
         audio_text = video_result.get("audio_transcript", "")
         ai_signals = video_result.get("ai_signals", "")
 
-        # Step 4: Language detection on audio — translate before building guard_input
+        # Translate before building guard_input so GUARD always sees English.
         source_lang = "en"
         audio_for_guard = audio_text
         if audio_text and len(audio_text) >= 20:
@@ -710,7 +676,6 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if ai_signals:
             guard_input += f"\nVisual AI signals: {ai_signals}"
 
-        # Step 5: Run detection pipeline
         results = await run_full_detection(guard_input, content_type="video", source_lang="en")
         det = results["detection_result"]
         insights = results["insights_result"]
@@ -721,7 +686,6 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if source_lang != "en":
             explanation = await translate_from_english(explanation, source_lang)
 
-        # Step 6: Format and send
         response = format_detection_message(
             content_type="video",
             verdict=det.get("label", "Unknown"),
@@ -763,8 +727,6 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 pass
 
 
-# ── Cloud Run health check server ─────────────────────────────────────
-
 class _HealthHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -790,8 +752,6 @@ def _start_health_server():
             port, exc,
         )
 
-
-# ── Bot startup ───────────────────────────────────────────────────────
 
 def _build_app():
     """Build the Telegram Application with all handlers."""
@@ -932,7 +892,6 @@ def start_bot():
         logger.error("TELEGRAM_WEBHOOK_ENABLED=true — polling mode disabled")
         sys.exit(1)
 
-    # Standalone mode: start health server for Cloud Run
     _start_health_server()
 
     bot_app = _build_app()

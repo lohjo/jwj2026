@@ -51,7 +51,6 @@ async def call_llm(prompt: str, max_tokens: int = 1024) -> tuple[str, str]:
         Tuple of (response_text, llm_used) where llm_used is
         "gemini" | "groq" | "failed".
     """
-    # ── Primary: Gemini ─────────────────────────────────────────────────
     try:
         if GOOGLE_GENAI_USE_VERTEXAI:
             project = GOOGLE_CLOUD_PROJECT
@@ -91,7 +90,6 @@ async def call_llm(prompt: str, max_tokens: int = 1024) -> tuple[str, str]:
             gemini_err,
         )
 
-    # ── Fallback: Groq ──────────────────────────────────────────────────
     if not GROQ_API_KEY:
         logger.error("[LLM] GROQ_API_KEY not set — cannot fall back")
         return "", "failed"
@@ -138,7 +136,6 @@ async def run_insights(
     if not content or not isinstance(content, str):
         return {"explanation": "", "is_harmful": False, "llm_used": "failed"}
 
-    # Build context sections
     guard_label = detection_result.get("label", "unknown")
     guard_context = ""
     _error_labels = (

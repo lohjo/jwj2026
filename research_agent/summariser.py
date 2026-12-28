@@ -97,7 +97,6 @@ async def summarise(query: str, scraped_pages: list[dict]) -> dict:
                 "llm_used": llm_used,
             }
 
-    # Total failure
     return {
         "summary_md": f"# Research Summary\n\nSummarisation failed for query: {query}",
         "skill_md": f"---\ntopic: {topic_slug}\nlast_updated: {today}\nsources: [{source_list}]\nconfidence: low\n---\n\n# {query}\n\n## Key Facts\n- Summarisation failed — see raw sources",

@@ -31,7 +31,6 @@ async def transcribe_audio(file_path: str) -> dict:
         "duration_seconds": 0.0,
     }
 
-    # Check file size
     try:
         file_size = os.path.getsize(file_path)
         if file_size > MAX_AUDIO_SIZE:
@@ -102,7 +101,6 @@ async def synthesise_speech(
         logger.warning("[TTS] ElevenLabs credentials not set")
         return ""
 
-    # Strip HTML tags and truncate
     text = re.sub(r"<[^>]+>", "", text)
     text = text[:500]
 
