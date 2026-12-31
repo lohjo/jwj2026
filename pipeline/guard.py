@@ -13,7 +13,6 @@ from config import SEALION_API_BASE, SEALION_API_KEY, GUARD_MODEL
 
 logger = logging.getLogger(__name__)
 
-# Shared async HTTP client
 _http_client: httpx.AsyncClient | None = None
 
 
@@ -76,7 +75,6 @@ async def run_guard_detection(
 
     client = _get_http_client()
 
-    # Call SEA-LION GUARD for safety classification
     try:
         resp = await asyncio.wait_for(
             client.post(
@@ -91,14 +89,12 @@ async def run_guard_detection(
         raw_text = data["choices"][0]["message"]["content"].strip()
         logger.info("[GUARD] Response: %s", raw_text[:200])
 
-        # Parse label from response
         label = raw_text
         for line in raw_text.splitlines():
             lu = line.upper().strip()
             if lu.startswith("LABEL:"):
                 label = line.split(":", 1)[1].strip()
 
-        # Detect safety flags
         low = raw_text.lower()
         if "unsafe" in low:
             safety_flag = "unsafe"

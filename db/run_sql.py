@@ -40,10 +40,8 @@ def execute_sql_file(client, filepath: str) -> None:
     """Execute every statement in a SQL file (split on ';')."""
     text = Path(filepath).read_text(encoding="utf-8")
 
-    # Strip comments and split on semicolons
     statements = []
     for raw in text.split(";"):
-        # Remove full-line comments
         lines = [
             line for line in raw.splitlines()
             if not line.strip().startswith("--")
@@ -64,7 +62,6 @@ def execute_sql_file(client, filepath: str) -> None:
 
 
 def main():
-    # Determine which files to run
     if len(sys.argv) > 1:
         files = sys.argv[1:]
     else:
@@ -78,7 +75,6 @@ def main():
     print("Connecting to ClickHouse Cloud...")
     client = get_client()
 
-    # Quick connectivity check
     result = client.command("SELECT 1")
     print(f"Connection OK (SELECT 1 = {result})\n")
 

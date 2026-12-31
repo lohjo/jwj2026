@@ -21,7 +21,6 @@ async def extract_text_from_image(image_path: str) -> dict:
     Returns:
         dict: text (str), confidence (float), method (str), error (str|None).
     """
-    # Try Gemini Vision OCR first
     if GEMINI_API_KEY:
         try:
             from google import genai
@@ -52,7 +51,6 @@ async def extract_text_from_image(image_path: str) -> dict:
         except Exception as e:
             logger.warning("[OCR] Gemini Vision OCR failed: %s, trying Tesseract", e)
 
-    # Fallback: Tesseract OCR
     try:
         import pytesseract
         from PIL import Image
@@ -167,7 +165,6 @@ async def detect_image_manipulation(image_path: str) -> dict:
         if lap_var < 50:
             signals.append("Very smooth/shallow detail (low Laplacian variance)")
 
-        # Edge density check
         edges = cv2.Canny(gray, 50, 150)
         edge_ratio = np.count_nonzero(edges) / edges.size
         if edge_ratio < 0.02:

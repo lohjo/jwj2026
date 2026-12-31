@@ -1,429 +1,202 @@
 # SENTINEL
 
-### Full-Spectrum Information Integrity Platform for Singapore
-
-> **Gemini Live Agent Challenge:** A multimodal AI content detection system that analyses text, images, audio, and video for signs of AI generation, misinformation, and manipulation — and proactively predicts what misinformation will emerge from official announcements before it spreads.
+SENTINEL checks text, images, audio and video for signs of AI generation,
+misinformation and image manipulation, and explains the verdict in the
+language the content came in. It is built for Singapore, so it handles
+English, Mandarin, Malay, Tamil and Singlish through AI Singapore's SEA-LION
+models. It runs as a web dashboard and as a Telegram bot over the same
+pipeline.
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/4cf49266-f8da-409d-93dc-3b4747da2be3" alt="SENTINEL Landing Page" width="100%" />
+  <img src="https://github.com/user-attachments/assets/4cf49266-f8da-409d-93dc-3b4747da2be3" alt="SENTINEL dashboard" width="100%" />
 </p>
 
-**Test it here:** [*Link*](https://sentinel-907933353915.asia-southeast1.run.app)
+## Who it is for
 
----
+Anyone who receives a forwarded message, voice note or image and wants a
+second opinion before passing it on, and teams who want that check inside a
+chat app rather than a separate site.
 
-## The Problem
+## What it does
 
-Singapore faces two information integrity challenges:
+- Detects AI generation and unsafe content with SEA-LION GUARD.
+- Looks for fabricated quotes, false statistics and misleading context with
+  Gemini, falling back to Groq when Gemini fails.
+- Reads text out of images with Gemini Vision, falling back to Tesseract, and
+  runs OpenCV heuristics for manipulation signals.
+- Samples video frames with OpenCV and analyses them with Gemini Vision.
+- Transcribes voice notes with Deepgram and speaks the verdict back through the
+  Gemini Live API, falling back to ElevenLabs.
+- Detects the input language, translates to English for detection, and
+  translates the explanation back.
+- Researches a claim on the web with Firecrawl and caches the result so the
+  same question does not hit the network twice.
+- Records telemetry in ClickHouse, with the user id hashed, and never lets a
+  logging failure reach the user.
+- Ships a rumour prediction panel that runs on hardcoded demo scenarios from
+  `pipeline/predict_demo.py`. It makes no model or network call. Treat it as a
+  demo of the interface, not a working forecaster.
 
-1. **Reactive gap** — Fact-checking happens *after* misinformation has already spread. Users receive forwarded voice notes, manipulated images, and AI-generated text with no way to verify them quickly.
+Detection and translation functions never raise. When an upstream API is down
+they return a documented fallback, so the verdict degrades instead of the
+service falling over.
 
-2. **Proactive gap** — Every government announcement creates an information vacuum. In February 2020, a DORSCON Orange advisory led to rice-shortage rumours on WhatsApp within 2 hours. MOH's correction came 8 hours too late — 300,000 people had already panic-bought.
-
-## Our Solution
-
-SENTINEL closes both gaps:
-
-```mermaid
-flowchart LR
-    subgraph Reactive["🛡️ Reactive Detection"]
-        R1["User sends content\n(text / image / audio / video)"]
-        R2["AI-generation verdict\n+ confidence score\n+ spoken explanation"]
-        R1 --> R2
-    end
-
-    subgraph Proactive["🔮 Proactive Prediction"]
-        P1["Comms officer pastes\nannouncement draft"]
-        P2["Predicted false narratives\n+ counter-narratives in 4 languages\n+ one-click deployment"]
-        P1 --> P2
-    end
-
-    style Reactive fill:#1e1b4b,stroke:#6366f1,color:#c7d2fe
-    style Proactive fill:#14532d,stroke:#22c55e,color:#bbf7d0
-```
-
----
-
-## Tech Stack
-
-| Layer | Technology | Purpose |
-|-------|-----------|---------|
-| **Runtime** | Python 3.11+ | Async-first backend |
-| **Bot** | python-telegram-bot ≥21.0 | Telegram handlers (primary interface) |
-| **Web** | FastAPI + Uvicorn | REST, SSE streaming, WebSocket |
-| **Primary LLM** | Gemini 2.5 Flash | Detection, prediction, counter-narratives |
-| **Live Audio** | Gemini 2.5 Flash Native Audio | Bidirectional STT+TTS via WebSocket |
-| **Safety Guard** | SEA-LION GUARD (AI Singapore) | AI-generation + safety classification |
-| **Translation** | SEA-LION Gemma 27B-IT | EN↔ZH/MS/TA/Singlish |
-| **Embeddings** | Gemini `embedding-001` | 768-dim vectors for RAG |
-| **Database** | ClickHouse | Telemetry + vector search (cosineDistance) |
-| **Speech** | Deepgram Nova-2 / ElevenLabs | STT + TTS (fallback) |
-| **Vision** | Gemini Vision + OpenCV + Tesseract | OCR, manipulation, frame analysis |
-| **Scraping** | Firecrawl | POFMA, CNA, MOH source retrieval |
-| **Hosting** | Google Cloud Run | asia-southeast1, managed containers |
-
----
-
-## Architecture
-
-```mermaid
-flowchart TB
-    subgraph Entry["Entry Points"]
-        TG["Telegram Bot\n/detect · /predict · media"]
-        WEB["Web Dashboard\nSSE streaming · WebSocket audio"]
-    end
-
-    TG & WEB --> Router
-
-    subgraph Router["Request Router"]
-        direction LR
-        DET["Detect\n(text/image/audio/video)"]
-        PRED["Predict\n(announcement)"]
-    end
-
-    DET --> Reactive
-    PRED --> Proactive
-
-    subgraph Reactive["Reactive Pipeline"]
-        G["GUARD\nSEA-LION"]
-        M["Misinfo\nGemini"]
-        IM["Manipulation\nOpenCV"]
-        INS["Insights\nGemini → Groq"]
-        G & M & IM --> INS
-    end
-
-    subgraph Proactive["Proactive Pipeline"]
-        TE["Topic Extraction\nGemini structured JSON"]
-        SR["Source Retrieval\n(parallel)"]
-        FC["Firecrawl\nPOFMA · CNA · MOH"]
-        RAG["ClickHouse RAG\nHistorical vectors"]
-        RP["Rumour Prediction\nGemini structured JSON"]
-        TE --> SR
-        SR --> FC & RAG
-        FC & RAG --> RP
-    end
-
-    Reactive --> Reply
-    Proactive --> Reply
-
-    subgraph Reply["Response"]
-        TR["Translation\nSEA-LION Gemma"]
-        FMT["Formatter\nHTML"]
-        LIVE["Gemini Live API\nSpoken verdict"]
-        DEPLOY["Telegram Deploy\nCounter-narratives"]
-        TR --> FMT & LIVE & DEPLOY
-    end
-
-    Reply --> LOG["ClickHouse\nTelemetry + RAG"]
-
-    style Entry fill:#1e1b4b,stroke:#6366f1,color:#c7d2fe
-    style Reactive fill:#172554,stroke:#3b82f6,color:#bfdbfe
-    style Proactive fill:#14532d,stroke:#22c55e,color:#bbf7d0
-    style Reply fill:#3b0764,stroke:#a855f7,color:#e9d5ff
-```
-
----
-
-## How It Works
-
-### Reactive Detection
-
-Users send content via Telegram or the web dashboard. SENTINEL detects AI-generated content, misinformation, and image manipulation using parallel detection modules, then returns a verdict with confidence score and explanation — including a spoken verdict via Gemini Live API for voice notes.
+## How it works
 
 ```mermaid
 flowchart LR
-    A["📱 User sends\ncontent"] --> B["🌐 Language\nDetection"]
-    B --> C["🔄 Translate\nto English"]
-    C --> D["⚡ Parallel Detection"]
-
-    subgraph D["Parallel Detection"]
-        D1["GUARD\n(AI safety)"]
-        D2["Misinfo\n(LLM analysis)"]
-        D3["Manipulation\n(OpenCV)"]
-    end
-
-    D --> E["💡 Insights\n(LLM explanation)"]
-    E --> F["🔄 Translate\nback"]
-    F --> G["📨 HTML verdict\n+ voice note"]
-
-    style D fill:#172554,stroke:#3b82f6,color:#bfdbfe
+    IN["Telegram message
+    or dashboard upload"] --> LANG["Detect language
+    translate to English"]
+    LANG --> PAR["Run in parallel"]
+    PAR --> G["GUARD
+    SEA-LION"]
+    PAR --> M["Misinformation
+    Gemini, Groq fallback"]
+    G --> INS["Insights
+    combined verdict"]
+    M --> INS
+    IMG["Image or video
+    OpenCV and Gemini Vision"] --> INS
+    INS --> BACK["Translate
+    explanation back"]
+    BACK --> OUT["HTML verdict
+    and spoken reply"]
+    INS --> LOG["ClickHouse
+    telemetry"]
 ```
 
-**Supported inputs:**
-- **Text** — Direct messages or `/detect <text>` command
-- **Images** — Gemini Vision OCR + AI-signal detection + OpenCV manipulation heuristics
-- **Audio** — Deepgram STT → detection pipeline → Gemini Live API spoken verdict
-- **Video** — OpenCV frame extraction → Gemini Vision per-frame → audio transcription
+The web dashboard streams each step over Server Sent Events as it completes, so
+the page fills in rather than waiting for the whole pipeline.
 
-### Proactive Prediction
+## Quickstart
 
-Communications officers paste an official announcement and receive a rumour forecast — predicted false narratives ranked by virality risk, with counter-narratives ready in 4 languages.
-
-```mermaid
-flowchart TD
-    A["📋 Announcement draft"] --> B["🔍 Extract Topics\ntopics · communities · triggers"]
-    B --> C{"Retrieve Sources\n(parallel)"}
-    C --> D["🌐 Firecrawl\nPOFMA · CNA · MOH"]
-    C --> E["📚 ClickHouse RAG\nHistorical articles"]
-    D & E --> F["🧠 Predict Rumours\n3-8 predictions ranked by risk"]
-    F --> G["📊 Results"]
-
-    subgraph G["Rumour Forecast"]
-        G1["🔴 CRITICAL — Rice shortage rumour\n📱 WhatsApp Mandarin · ~2hrs"]
-        G2["🟠 HIGH — Toilet paper panic\n📱 Cross-language WhatsApp · ~4hrs"]
-        G3["🟡 MEDIUM — Government hiding cases\n📱 Twitter/Reddit · ~6hrs"]
-    end
-
-    G --> H["✅ Deploy counter-narratives\nEN · 中文 · BM · தமிழ்\n→ 800+ community leaders"]
-
-    style G1 fill:#7f1d1d,stroke:#dc2626,color:#fca5a5
-    style G2 fill:#7c2d12,stroke:#ea580c,color:#fed7aa
-    style G3 fill:#713f12,stroke:#ca8a04,color:#fef08a
-    style H fill:#14532d,stroke:#22c55e,color:#bbf7d0
-```
-
-### Hybrid RAG
-
-SENTINEL uses a two-phase RAG approach combining topic relevance with vector similarity over a ClickHouse-hosted corpus of Singapore misinformation articles:
-
-```mermaid
-flowchart LR
-    A["📄 Announcement"] --> B["Gemini Embedding\n768-dim vector"]
-    B --> C["Phase 1\nTopic Filter\n+ cosineDistance"]
-    B --> D["Phase 2\nPure Vector\ncosineDistance"]
-    C & D --> E["Dedup & Merge\nTopic-matched first"]
-    E --> F["Credibility-weighted\nRAG Sources"]
-
-    style A fill:#1e1b4b,stroke:#6366f1,color:#c7d2fe
-    style F fill:#14532d,stroke:#22c55e,color:#bbf7d0
-```
-
-**Credibility scoring:** Government (0.95) > Established media (0.90) > Forums (0.70) > Community (0.50). High-credibility sources inform counter-narratives; low-credibility sources reveal actual rumour language patterns.
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Python 3.11+
-- ffmpeg (for audio/video processing)
-- ClickHouse instance (local or [ClickHouse Cloud](https://clickhouse.cloud))
-
-### Installation
+Needs Python 3.11 or newer. ffmpeg is needed for audio and video, and Tesseract
+for the OCR fallback. Both are optional: without them those paths return their
+fallback result instead of failing.
 
 ```bash
-# Clone the repository
-git clone https://github.com/your-username/sentinel.git
+git clone https://github.com/lohjo/jwj2026.git sentinel
 cd sentinel
 
-# Create virtual environment
 python -m venv .venv
-.venv\Scripts\activate      # Windows
-# source .venv/bin/activate  # macOS/Linux
+source .venv/Scripts/activate   # Windows, Git Bash
+# .venv\Scripts\activate        # Windows, PowerShell
+# source .venv/bin/activate     # macOS and Linux
 
-# Install dependencies
 pip install -r requirements.txt
+cp .env.example .env            # then fill in the three required keys
 ```
 
-### Environment Variables
-
-Copy `.env.example` to `.env` and fill in:
-
-```env
-# Required
-TELEGRAM_TOKEN=              # from @BotFather
-GEMINI_API_KEY=              # Google AI Studio
-OPENAI_API_KEY=              # SEA-LION API key
-
-# Recommended
-GROQ_API_KEY=                # Fallback LLM
-DEEPGRAM_API_KEY=            # Audio transcription
-ELEVENLABS_API_KEY=          # TTS fallback
-FIRECRAWL_API_KEY=           # Web research + source retrieval
-CLICKHOUSE_HOST=             # Telemetry + RAG
-CLICKHOUSE_PASSWORD=
-
-# Telegram on Cloud Run (webhook mode, no polling)
-TELEGRAM_WEBHOOK_ENABLED=true
-TELEGRAM_WEBHOOK_PATH=/telegram/webhook
-TELEGRAM_WEBHOOK_URL=https://<your-cloud-run-url>/telegram/webhook
-TELEGRAM_WEBHOOK_SECRET=<random-long-secret>
-TELEGRAM_BACKGROUND_POLLER_ENABLED=false
-```
-
-Full variable list: see [TECHNICAL_DETAILS.md](TECHNICAL_DETAILS.md#environment-variables).
-
-### Run the Bot
+Run the web dashboard:
 
 ```bash
-python telegram_bot.py
+uvicorn app:app --host 127.0.0.1 --port 8080
 ```
 
-### Run the Web Dashboard
+Open <http://127.0.0.1:8080>. Run the Telegram bot instead with
+`python telegram_bot.py`, or set `TELEGRAM_WEBHOOK_ENABLED=true` to have the web
+process serve the bot over a webhook.
 
-```bash
-uvicorn app:app --host 0.0.0.0 --port 8080
-```
+## Telegram commands
 
-Open [http://localhost:8080](http://localhost:8080) to access the dashboard.
-
-### Run Tests
-
-```bash
-python -m pytest tests/ -v
-```
-
----
-
-## Telegram Commands
-
-| Command | Description |
-|---------|-------------|
+| Command | What it does |
+| --- | --- |
 | `/start` | Welcome message |
 | `/help` | Usage instructions |
-| `/detect <text>` | Analyse text for AI generation |
-| `/research <query>` | Web research and summarisation |
-| `/predict <text>` | Rumour forecast from announcement |
-| `/deploy` | Push counter-narratives to community channels |
-| *(send photo)* | Image OCR + AI detection + manipulation |
-| *(send voice)* | Transcribe + detect + spoken verdict |
-| *(send video)* | Frame + audio analysis |
+| `/detect <text>` | Analyse text for AI generation and misinformation |
+| `/research <query>` | Search the web and summarise the findings |
+| send a photo | OCR, AI signals and manipulation heuristics |
+| send a voice note | Transcribe, analyse, reply with a spoken verdict |
+| send a video | Frame and audio analysis |
 
----
+## Configuration
 
-## Hackathon Compliance
+Every variable is listed in `.env.example`, and
+`tests/test_env_example.py` fails if the code reads one that is missing from it.
+Only `config.py` reads the environment.
 
-SENTINEL is built for the **Gemini Live Agent Challenge** (Live Agents category).
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `TELEGRAM_TOKEN` | yes | none | Bot token from BotFather |
+| `OPENAI_API_KEY` | yes | none | SEA-LION API key, used for GUARD and translation |
+| `GEMINI_API_KEY` | yes unless using Vertex AI | none | Google AI Studio key |
+| `OPENAI_API_BASE` | no | `https://api.sea-lion.ai/v1` | SEA-LION endpoint |
+| `MODEL`, `GUARD_MODEL`, `TRANSLATOR_MODEL` | no | SEA-LION defaults | Which SEA-LION model each stage uses |
+| `GEMINI_MODEL` | no | `gemini-2.5-flash` | Detection and insights model |
+| `GEMINI_LIVE_MODEL`, `GEMINI_LIVE_VOICE` | no | native audio, `Aoede` | Spoken verdict |
+| `GOOGLE_GENAI_USE_VERTEXAI` | no | `false` | Use Vertex AI instead of an API key |
+| `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | no | empty, `asia-southeast1` | Vertex AI target |
+| `GROQ_API_KEY`, `GROQ_MODEL` | no | empty | Fallback LLM when Gemini fails |
+| `DEEPGRAM_API_KEY` | no | empty | Voice note transcription |
+| `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | no | empty | Spoken reply fallback |
+| `FIRECRAWL_API_KEY` | no | empty | Web research |
+| `RESEARCH_DIR` | no | `research` | Where research output is written |
+| `CLICKHOUSE_*` | no | empty, port 8443 | Telemetry. Logging is skipped when the host is empty |
+| `TELEGRAM_WEBHOOK_ENABLED` | no | `false` | Serve the bot over a webhook, for Cloud Run |
+| `TELEGRAM_BACKGROUND_POLLER_ENABLED` | no | `false` | Poll instead. Never enable both |
+| `TELEGRAM_WEBHOOK_PATH`, `TELEGRAM_WEBHOOK_URL`, `TELEGRAM_WEBHOOK_SECRET` | no | `/telegram/webhook`, empty, empty | Webhook route and shared secret |
+| `PORT` | no | `8080` | Port the server binds, injected by Cloud Run |
+| `COOLDOWN_SECONDS`, `LIVE_API_TIMEOUT_SECONDS` | no | `3.0`, `20.0` | Per-user rate limit and Live API timeout |
 
-| Requirement | Implementation | Evidence |
-|---|---|---|
-| Gemini model | `gemini-2.5-flash` + `gemini-2.5-flash-native-audio-latest` | `config.py` |
-| Google GenAI SDK | `from google import genai` | `media/live.py`, `pipeline/insights.py` |
-| Google ADK | Agent SDK runner | `pipeline/sdk_runner.py` |
-| Google Cloud service | Cloud Run (asia-southeast1) | `Dockerfile`, `cloudbuild.yaml` |
-| Gemini Live API | Bidirectional audio WebSocket | `media/live.py` |
-| Multimodal I/O | Text, image, audio, video in → verdict + voice out | `telegram_bot.py` |
-| Real-time, interruptible | Live API with `end_of_turn` signalling | `media/live.py` |
+## Running the checks
 
-### Deploy to Cloud Run
-
-```bash
-gcloud auth login
-gcloud config set project YOUR_PROJECT_ID
-gcloud config set run/region asia-southeast1
-
-gcloud run deploy sentinel \
-  --source . \
-  --region asia-southeast1 \
-  --memory 2Gi --cpu 2 --timeout 300 \
-  --set-env-vars "TELEGRAM_TOKEN=$TELEGRAM_TOKEN" \
-  --set-env-vars "GEMINI_API_KEY=$GEMINI_API_KEY" \
-  --set-env-vars "OPENAI_API_KEY=$OPENAI_API_KEY" \
-  --set-env-vars "FIRECRAWL_API_KEY=$FIRECRAWL_API_KEY"
-```
-
-### Verify
+One command runs everything, locally and in CI:
 
 ```bash
-python verify_hackathon.py   # 45+ offline code checks
-python verify_gcp.py         # Cloud Run environment check
+bash scripts/check.sh
 ```
 
----
+It compiles every module, runs the test suite with pytest, and runs
+`verify_hackathon.py`, which asserts 46 structural invariants about the
+pipeline, the container and the deploy files. On failure it prints which stage
+broke and what to do next. `.github/workflows/ci.yml` runs the same command on
+every pull request.
 
-## Project Structure
+To launch the app and drive a feature by hand, follow
+`.claude/skills/verify-sentinel/SKILL.md`.
+
+## Project layout
 
 ```
-sentinel/
-├── telegram_bot.py           # Telegram handlers (primary entry point)
-├── app.py                    # FastAPI web server + dashboard
-├── config.py                 # Single env-var access point
-├── Dockerfile                # Cloud Run container
-├── cloudbuild.yaml           # CI/CD pipeline
-├── requirements.txt
-│
-├── pipeline/                 # Core detection + prediction logic
-│   ├── detector.py           #   orchestrates GUARD + misinfo + manipulation
-│   ├── guard.py              #   SEA-LION GUARD safety classification
-│   ├── insights.py           #   LLM gateway (Gemini → Groq fallback)
-│   ├── translator.py         #   SEA-LION Gemma translation (EN↔ZH/MS/TA)
-│   ├── formatter.py          #   HTML formatting (parse_mode="HTML" only)
-│   ├── logger.py             #   ClickHouse non-blocking telemetry
-│   ├── predictor.py          #   NEW: rumour prediction engine
-│   ├── embeddings.py         #   NEW: Gemini embedding-001 (768-dim)
-│   ├── rag.py                #   NEW: hybrid ClickHouse vector search
-│   ├── deployer.py           #   NEW: Telegram counter-narrative push
-│   └── sdk_runner.py         #   ADK singleton runner
-│
-├── media/                    # Multimodal processing
-│   ├── image.py              #   OCR + manipulation detection
-│   ├── audio.py              #   Deepgram STT + ElevenLabs TTS
-│   ├── live.py               #   Gemini Live API (bidirectional audio)
-│   └── video.py              #   OpenCV + ffmpeg
-│
-├── research_agent/           # Web research subagent
-│   ├── agent.py              #   orchestration
-│   ├── crawler.py            #   Firecrawl API wrapper
-│   ├── summariser.py         #   LLM summarisation
-│   └── skill_cache.py        #   Jaccard similarity cache
-│
-├── static/
-│   └── index.html            # Web dashboard SPA
-│
-├── db/
-│   └── sql/                  # ClickHouse schema
-│       ├── 00_create_db.sql
-│       ├── 01_detection_events.sql
-│       ├── 02_materialized_views.sql
-│       └── 03_article_embeddings.sql  # NEW
-│
-├── tests/                    # pytest + pytest-asyncio
-│   ├── test_guard.py
-│   ├── test_insights.py
-│   ├── test_translator.py
-│   ├── test_formatter.py
-│   ├── test_audio.py
-│   ├── test_live.py
-│   ├── test_logger.py
-│   ├── test_research_agent.py
-│   └── test_predictor.py     # NEW
-│
-├── research/                 # Generated research outputs
-│   ├── raw/
-│   ├── skills/
-│   └── summaries/
-│
-├── verify_hackathon.py       # Hackathon compliance checker
-└── verify_gcp.py             # Cloud Run env check
+app.py                FastAPI server: REST, SSE, WebSocket, static dashboard
+telegram_bot.py       Telegram handlers, webhook and poller modes
+agent.py              ADK entry point for `adk web` and `adk api_server`
+config.py             The only place the environment is read
+pipeline/             detector, guard, insights, translator, formatter,
+                      logger, predict_demo, ADK runner, tools, callbacks
+media/                image, audio, video and Gemini Live API handling
+research_agent/       Firecrawl crawler, summariser and skill cache
+db/sql/               ClickHouse schema and materialised views
+static/index.html     The dashboard, no build step
+tests/                pytest suite
+scripts/check.sh      Every check, one command
+docs/                 Architecture, changelog and deployment notes
 ```
 
----
+## Deployment
 
-## Key Technical Decisions
-
-1. **Reactive + proactive in one platform** — Instead of two tools, SENTINEL handles both content detection and rumour prediction through shared Gemini, ClickHouse, Firecrawl, and Telegram infrastructure.
-
-2. **SEA-LION for Singapore context** — AI Singapore's models are trained on Southeast Asian languages and cultural context, outperforming generic models for Singlish, Mandarin, Malay, and Tamil.
-
-3. **Gemini Live API for voice verdicts** — Single bidirectional WebSocket replaces a three-step STT→LLM→TTS pipeline, reducing latency and satisfying the hackathon's Live Agents requirement.
-
-4. **ClickHouse for everything** — One database for telemetry (SummingMergeTree), vector search (cosineDistance on Array(Float32)), and RAG — no separate vector DB needed.
-
-5. **Hybrid RAG** — Topic filtering + vector similarity improves precision for Singapore-specific misinformation vs pure embedding search.
-
-6. **Never-raise contract** — All detection and prediction functions return structured dicts on failure. No exceptions propagate to handlers. The bot stays up even when individual APIs go down.
-
----
+The repository builds a container with the included `Dockerfile` and deploys to
+Google Cloud Run through `cloudbuild.yaml`. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the current setup, the cost of
+keeping instances warm, and cheaper options ranked from free upward.
 
 ## Documentation
 
-| Document | Description |
-|----------|-------------|
-| [TECHNICAL_DETAILS.md](TECHNICAL_DETAILS.md) | Architecture, data flows, schemas, technical decisions |
-| [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | Feature inventory, user flows, data structures, demo scenarios |
-| [CLAUDE.md](CLAUDE.md) | AI assistant instructions and code rules |
+| Document | What is in it |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Rules for agents and contributors, and what enforces each one |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to propose a change |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Hosting, cost and cheaper options |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline internals and data flow |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Release history |
+| [TECHNICAL_DETAILS.md](TECHNICAL_DETAILS.md) | Deeper notes on flows and schemas |
+| [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | Feature inventory and user flows |
 
----
+`TECHNICAL_DETAILS.md` and `PRODUCT_SPEC.md` still describe a proactive
+prediction pipeline that was never built. Read them with that in mind.
 
-*SENTINEL — Detect the threat. Predict the rumour. Protect the community.*
+## Licence
+
+MIT. See [LICENSE](LICENSE).

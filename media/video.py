@@ -79,12 +79,10 @@ async def analyse_video(video_path: str) -> dict:
     }
 
     try:
-        # Step 1: Extract frames
         frames = await asyncio.to_thread(extract_frames, video_path)
         if not frames:
             return {**_error_result, "error": "No frames extracted"}
 
-        # Step 2: Analyse frames with Gemini
         frame_descriptions = []
         combined_ai_signals = []
         for frame_path in frames:
@@ -102,7 +100,6 @@ async def analyse_video(video_path: str) -> dict:
                 except Exception:
                     pass
 
-        # Step 3: Extract and transcribe audio
         audio_transcript = ""
         audio_path = None
         try:

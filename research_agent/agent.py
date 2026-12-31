@@ -54,7 +54,6 @@ async def research(query: str, force_refresh: bool = False) -> dict:
     slug = _slugify(query)
     folder_name = f"{date_prefix}_{slug}"
 
-    # ── Step 1: Check skill cache ──
     if not force_refresh:
         cached_skill, similarity = await asyncio.to_thread(skill_cache.lookup, query)
         if cached_skill and similarity > 0.80:
@@ -68,7 +67,6 @@ async def research(query: str, force_refresh: bool = False) -> dict:
                 "llm_used": "",
             }
 
-    # ── Step 2: Search + scrape via Firecrawl ──
     if not FIRECRAWL_API_KEY:
         logger.warning("Research unavailable: FIRECRAWL_API_KEY not configured")
         return {
@@ -97,7 +95,6 @@ async def research(query: str, force_refresh: bool = False) -> dict:
     for d in (RAW_DIR, SUMMARIES_DIR, SKILLS_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
-    # ── Step 3: Save raw scraped content ──
     raw_subdir = RAW_DIR / folder_name
     raw_subdir.mkdir(parents=True, exist_ok=True)
 
@@ -123,7 +120,6 @@ async def research(query: str, force_refresh: bool = False) -> dict:
         json.dumps(metadata, indent=2), encoding="utf-8"
     )
 
-    # ── Step 4: Summarise via LLM ──
     result = await summarise(query, pages)
 
     summary_path = SUMMARIES_DIR / f"{folder_name}.md"

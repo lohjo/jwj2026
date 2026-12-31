@@ -11,15 +11,34 @@ __pycache__/
 dist/
 build/
 *.egg
-
-# (media files from Telegram)
-downloads/
-uploads/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
 # Virtual environments
 venv/
 .venv/
 env/
+
+# Runtime media and generated output
+downloads/
+uploads/
+frames/
+research/raw/
+research/skills/
+research/summaries/
+*.log
+
+# Agent and editor scratch
+.claude/settings.local.json
+.claude/.firecrawl/
+.firecrawl/
+.playwright-cli/
+skills-lock.json
+tmp/
+node_modules/
 
 # IDE
 .vscode/
